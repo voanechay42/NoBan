@@ -1,7 +1,9 @@
 <div align="center">
 
+<br>
+
 <h1>
-  <img src="assets/NoBan-logo.svg" alt="NoBan Logo" width="42" height="42" />
+  <sub><img src="assets/NoBan-logo.svg" alt="NoBan Logo" width="42" height="42" /></sub>
   NoBan
 </h1>
 
