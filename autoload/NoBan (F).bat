@@ -1,22 +1,95 @@
 @echo off
 chcp 65001 > nul
-
-cd /d "%~dp0.."
-call service.bat status_noban
-call service.bat check_updates
-call service.bat load_game_filter
-echo:
-
+cd /d "%~dp0"
 set "BIN=%~dp0..\bin\"
 set "LISTS=%~dp0..\lists\"
+set "GameFilterTCP=12"
+set "GameFilterUDP=12"
+if exist "%BIN%game_filter.enabled" (
+    set "GameFilterTCP=1024-65535"
+    set "GameFilterUDP=1024-65535"
+)
 cd /d "%BIN%"
 
-start "Bypass: NoBan (F) | 8.1" /min "%BIN%NoBan.exe" --wf-tcp=80,443,2053,2083,2087,2096,8443,%GameFilter% --wf-udp=443,19294-19344,50000-50100,%GameFilter% ^
---filter-udp=443 --hostlist="%LISTS%white-list.txt" --hostlist-exclude="%LISTS%black-list.txt" --ipset-exclude="%LISTS%ipset-exclude.txt" --dpi-desync=fake --dpi-desync-repeats=6 --dpi-desync-fake-quic="%BIN%quic_initial_www_google_com.bin" --new ^
---filter-udp=19294-19344,50000-50100 --filter-l7=discord,stun --dpi-desync=fake --dpi-desync-repeats=6 --new ^
---filter-tcp=2053,2083,2087,2096,8443 --hostlist-domains=discord.media --dpi-desync=fake,fakedsplit --dpi-desync-repeats=6 --dpi-desync-fooling=ts --dpi-desync-fakedsplit-pattern=0x00 --dpi-desync-fake-tls="%BIN%tls_clienthello_www_google_com.bin" --new ^
---filter-tcp=443 --hostlist="%LISTS%white-list.txt" --ip-id=zero --dpi-desync=fake,fakedsplit --dpi-desync-repeats=6 --dpi-desync-fooling=ts --dpi-desync-fakedsplit-pattern=0x00 --dpi-desync-fake-tls="%BIN%tls_clienthello_www_google_com.bin" --new ^
---filter-tcp=80,443 --hostlist="%LISTS%white-list.txt" --hostlist-exclude="%LISTS%black-list.txt" --ipset-exclude="%LISTS%ipset-exclude.txt" --dpi-desync=fake,fakedsplit --dpi-desync-repeats=6 --dpi-desync-fooling=ts --dpi-desync-fakedsplit-pattern=0x00 --dpi-desync-fake-tls="%BIN%tls_clienthello_www_google_com.bin" --dpi-desync-fake-http="%BIN%tls_clienthello_max_ru.bin" --new ^
---filter-udp=443 --ipset="%LISTS%ipset-all.txt" --hostlist-exclude="%LISTS%black-list.txt" --ipset-exclude="%LISTS%ipset-exclude.txt" --dpi-desync=fake --dpi-desync-repeats=6 --dpi-desync-fake-quic="%BIN%quic_initial_www_google_com.bin" --new ^
---filter-tcp=80,443,%GameFilter% --ipset="%LISTS%ipset-all.txt" --hostlist-exclude="%LISTS%black-list.txt" --ipset-exclude="%LISTS%ipset-exclude.txt" --dpi-desync=fake,fakedsplit --dpi-desync-repeats=6 --dpi-desync-fooling=ts --dpi-desync-fakedsplit-pattern=0x00 --dpi-desync-fake-tls="%BIN%tls_clienthello_www_google_com.bin" --dpi-desync-fake-http="%BIN%tls_clienthello_max_ru.bin" --new ^
---filter-udp=%GameFilter% --ipset="%LISTS%ipset-all.txt" --ipset-exclude="%LISTS%ipset-exclude.txt" --dpi-desync=fake --dpi-desync-repeats=12 --dpi-desync-any-protocol=1 --dpi-desync-fake-unknown-udp="%BIN%quic_initial_www_google_com.bin" --dpi-desync-cutoff=n3
+start "NoBan (F) | 9.0" /min "%BIN%NoBan.exe" --wf-tcp-out=80,443,2053,2083,2087,2096,8443,%GameFilterTCP% --wf-udp-out=443,19294-19344,50000-50100,%GameFilterUDP% ^
+--lua-init=@"blobs.lua" --lua-init=@"noban-lib.lua" --lua-init=@"noban-antidpi.lua" ^
+--template=i --ipset-exclude="%LISTS%ipset-exclude.txt" --new ^
+--template=h --hostlist-exclude="%LISTS%black-list.txt" --import=i --new ^
+--name="Domain Quic" ^
+--filter-udp=443 ^
+--hostlist="%LISTS%white-list.txt" ^
+--import=h ^
+--payload=quic_initial ^
+--lua-desync=fake:blob=quic_google:repeats=6 ^
+--new ^
+--name="Discord Voice" ^
+--filter-udp=19294-19344,50000-50100 ^
+--filter-l7=discord,stun ^
+--payload=discord_ip_discovery,stun ^
+--lua-desync=fake:blob=ACTIVE_DISCORD:repeats=6 ^
+--new ^
+--name="Discord Media" ^
+--filter-tcp=2053,2083,2087,2096,8443 ^
+--hostlist-domains=discord.media ^
+--payload=tls_client_hello ^
+--lua-desync=fake:blob=fake_default_tls:tcp_ts=-600000:repeats=6 ^
+--lua-desync=fakedsplit:pos=2,sld+1,midsld+1:tcp_ts=-600000:nofake4:ip_id=zero:repeats=6 ^
+--new ^
+--name="Youtube" ^
+--filter-tcp=443 ^
+--hostlist="%LISTS%google-list.txt" ^
+--payload=tls_client_hello ^
+--lua-desync=fake:blob=fake_default_tls:tcp_ts=-600000:ip_id=zero:repeats=6 ^
+--lua-desync=fakedsplit:pos=2,sld+1,midsld+1:tcp_ts=-600000:seqovl=620:nofake4:ip_id=zero:repeats=6 ^
+--new ^
+--name="Domain TLS" ^
+--filter-tcp=80,443 ^
+--hostlist="%LISTS%white-list.txt" ^
+--import=h ^
+--payload=tls_client_hello ^
+--lua-desync=fake:blob=tls_google:tcp_ts=-600000:repeats=6 ^
+--lua-desync=fakedsplit:tcp_ts=-600000:repeats=6 ^
+--payload=http_req ^
+--lua-desync=fake:blob=tls_sferum:tcp_ts=-600000:repeats=6 ^
+--lua-desync=fakedsplit:tcp_ts=-600000:repeats=6 ^
+--new ^
+--name="IP Quic" ^
+--filter-udp=443 ^
+--ipset="%LISTS%ipset-all.txt" ^
+--import=h ^
+--payload=quic_initial ^
+--lua-desync=fake:blob=quic_google:repeats=6 ^
+--new ^
+--name="IP TLS" ^
+--filter-tcp=80,443,8443 ^
+--ipset="%LISTS%ipset-all.txt" ^
+--import=h ^
+--payload=tls_client_hello ^
+--lua-desync=fake:blob=tls_google:tcp_ts=-600000:repeats=6 ^
+--lua-desync=fakedsplit:tcp_ts=-600000:repeats=6 ^
+--payload=http_req ^
+--lua-desync=fake:blob=tls_sferum:tcp_ts=-600000:repeats=6 ^
+--lua-desync=fakedsplit:tcp_ts=-600000:repeats=6 ^
+--new ^
+--name="GameFilter TCP" ^
+--filter-tcp=%GameFilterTCP% ^
+--ipset="%LISTS%ipset-all.txt" ^
+--import=i ^
+--out-range=-n3 ^
+--payload=tls_client_hello ^
+--lua-desync=fake:blob=tls_google:tcp_ts=-600000:repeats=6 ^
+--lua-desync=fakedsplit:tcp_ts=-600000:repeats=6 ^
+--payload=http_req ^
+--lua-desync=fake:blob=tls_sferum:tcp_ts=-600000:repeats=6 ^
+--lua-desync=fakedsplit:tcp_ts=-600000:repeats=6 ^
+--payload=unknown ^
+--lua-desync=fake:blob=tls_sferum:tls_mod=rnd,sni=ya.ru:tcp_ts=-600000:repeats=6:payload=all ^
+--lua-desync=fakedsplit:tcp_ts=-600000:repeats=6:payload=all ^
+--new ^
+--name="GameFilter UDP" ^
+--filter-udp=%GameFilterUDP% ^
+--ipset="%LISTS%ipset-all.txt" ^
+--import=i ^
+--out-range=-n2 ^
+--payload=all ^
+--lua-desync=fake:blob=ACTIVE_GAME:repeats=12:payload=all
